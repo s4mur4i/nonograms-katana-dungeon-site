@@ -159,6 +159,7 @@ def encode_multipart(parts: list[tuple[str, str | None, str, bytes]]) -> tuple[b
 def main() -> int:
     ap = argparse.ArgumentParser(description="Deploy Nonograms Katana Dungeon Map Worker to Cloudflare.")
     ap.add_argument("--name", default=DEFAULT_WORKER_NAME, help=f"Worker name (default: {DEFAULT_WORKER_NAME})")
+    ap.add_argument("--subdomain", default=None, help="Register this workers.dev subdomain if none exists yet")
     ap.add_argument("--check", action="store_true", help="Only verify credentials and print account info")
     ap.add_argument("--pass", dest="app_pass", default=None, help="Optional APP_PASS secret to gate API endpoints")
     args = ap.parse_args()
@@ -179,12 +180,28 @@ def main() -> int:
         else:
             print(f"Account ID: {account_id}")
 
-        sub_resp = cf_request("GET", f"/accounts/{account_id}/workers/subdomain", auth_headers)
-        subdomain = (sub_resp.get("result") or {}).get("subdomain", "")
+        subdomain = ""
+        try:
+            sub_resp = cf_request("GET", f"/accounts/{account_id}/workers/subdomain", auth_headers)
+            subdomain = (sub_resp.get("result") or {}).get("subdomain", "")
+        except RuntimeError as exc:
+            if "10007" not in str(exc) and "HTTP 404" not in str(exc):
+                raise
+
+        if not subdomain and args.subdomain:
+            print(f"Registering workers.dev subdomain '{args.subdomain}'...")
+            reg_resp = cf_request(
+                "PUT",
+                f"/accounts/{account_id}/workers/subdomain",
+                auth_headers,
+                body=json.dumps({"subdomain": args.subdomain}).encode("utf-8"),
+            )
+            subdomain = (reg_resp.get("result") or {}).get("subdomain", args.subdomain)
+
         if subdomain:
             print(f"Workers subdomain: {subdomain}.workers.dev")
         else:
-            print("Workers subdomain: (not configured yet — enable in Cloudflare Dashboard -> Workers & Pages)")
+            print("Workers subdomain: (not configured yet — pass --subdomain <name> or open Workers & Pages in Cloudflare Dashboard)")
 
         if args.check:
             print("Credential check OK.")
