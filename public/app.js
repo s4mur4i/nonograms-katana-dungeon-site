@@ -78,6 +78,38 @@ const elStatusTitle = document.getElementById("statusTitle");
 const elStatusDesc = document.getElementById("statusDesc");
 const elDropOverlay = document.getElementById("dropOverlay");
 
+const elLootFilterSummary = document.getElementById("lootFilterSummary");
+const elLootPresets = document.getElementById("lootPresets");
+const elLootSearchInput = document.getElementById("lootSearchInput");
+const elLootFilterList = document.getElementById("lootFilterList");
+const elLegendGrid = document.getElementById("legendGrid");
+const elBtnClearHighlight = document.getElementById("btnClearHighlight");
+const elHighlightBanner = document.getElementById("highlightBanner");
+const elHighlightBannerText = document.getElementById("highlightBannerText");
+const elBtnBannerNext = document.getElementById("btnBannerNext");
+const elBtnBannerClear = document.getElementById("btnBannerClear");
+
+const LEGEND_META = {
+  hero: { label: "Hero", color: "#22c55e" },
+  boss: { label: "Boss", color: "#ef4444" },
+  enemy: { label: "Enemy", color: "#f87171" },
+  npc: { label: "NPC / Familiar", color: "#38bdf8" },
+  chest: { label: "Chest / Loot", color: "#fbbf24" },
+  crate: { label: "Crate", color: "#d6b384" },
+  trap: { label: "Trap", color: "#facc15" },
+  secret: { label: "Secret Wall", color: "#e879f9" },
+  stairs: { label: "Stairs / Portal", color: "#22d3ee" },
+  door: { label: "Door", color: "#c47f2e" },
+  gate: { label: "Locked Gate", color: "#f97316" },
+  shrine: { label: "Shrine / Lever", color: "#a78bfa" },
+  crystals: { label: "Crystals", color: "#22d3ee" },
+  skip: { label: "Skip Room", color: "#ef4444" },
+  pass: { label: "Pass-Through", color: "#38bdf8" },
+};
+
+const RE_CRYSTAL = /\b(crystal|quartz|diamond)\b/i;
+const RE_RARE = /\b(crystal|quartz|diamond|ancient page|ultraviolet cherry|meteoric|drum taiko|treasure|grimoire|blueprint|emerald|cinnabar|arsenopyrite|mercury|titanium|key|pearl|scroll|ruby|book of dead|golden|mask|crown|crook|ankh|impactite|catacombs map|smuggler map|pot of gold|salamander|dragon teeth|ring|sword|armor|shield|katana|familiar|pet)\b/i;
+
 // ---------------------------------------------------------------------------
 // Application state
 // ---------------------------------------------------------------------------
@@ -101,6 +133,16 @@ let connRooms = new Map();
 let routeEdges = [];
 let targetRoomList = [];
 let nextLootIdx = 0;
+
+// Level Loot Filter & Interactive Legend Spotlight state
+let levelLootItems = []; // [{ label, count, chestCount, crateCount, isCrystal, isRare, tiles }]
+let excludedLootLabels = new Set();
+let lootSearchQuery = "";
+let activeLegendHighlights = new Set();
+let activeLootHighlights = new Set();
+let highlightedRooms = new Map(); // roomId -> hex color
+let highlightedPoints = []; // [{ x, y, color, label }]
+let nextHighlightIdx = 0;
 
 let activeChests = 0;
 let activeTraps = 0;
@@ -576,11 +618,17 @@ function classifyRooms() {
     if (o.hidden || o.opened || o.broken) continue;
     const rid = roomOfTile[o.y * W + o.x];
     if (rid < 0) continue;
-    if (o.category === "chest" || o.category === "loot") addReason(rid, o.label);
-    else if (o.category === "portal") addReason(rid, "Portal");
-    else if (o.category === "shrine" || o.category === "interact") addReason(rid, o.label);
-    else if (o.category === "crate" && wantCrates && o.loot_item > 0) addReason(rid, `Crate (${o.label})`);
-    else if (o.category === "torch" && wantTorches) addReason(rid, o.label);
+    if (o.category === "chest" || o.category === "loot") {
+      if (!excludedLootLabels.has(o.label)) addReason(rid, o.label);
+    } else if (o.category === "portal") {
+      addReason(rid, "Portal");
+    } else if (o.category === "shrine" || o.category === "interact") {
+      addReason(rid, o.label);
+    } else if (o.category === "crate" && wantCrates && o.loot_item > 0) {
+      if (!excludedLootLabels.has(o.label)) addReason(rid, `Crate (${o.label})`);
+    } else if (o.category === "torch" && wantTorches) {
+      addReason(rid, o.label);
+    }
   }
 
   for (const a of D.actors) {
@@ -666,6 +714,421 @@ function classifyRooms() {
   nextLootIdx = 0;
 
   updateStats(targetCnt, passCnt, skipCnt);
+  computeHighlights();
+}
+
+// ---------------------------------------------------------------------------
+// Level Loot Filter & Interactive Legend Spotlight
+// ---------------------------------------------------------------------------
+function isCrystalLabel(label) {
+  return RE_CRYSTAL.test(label || "");
+}
+
+function isRareLabel(label) {
+  return RE_RARE.test(label || "");
+}
+
+function hexToRgba(hex, alpha) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return `rgba(56, 189, 248, ${alpha})`;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+function buildLevelLootIndex() {
+  levelLootItems = [];
+  if (!D) {
+    renderLootFilterList();
+    return;
+  }
+  const byLabel = new Map();
+  for (const o of D.objects) {
+    if (o.hidden || o.opened || o.broken) continue;
+    const isLootObj = o.category === "chest" || o.category === "loot" || (o.category === "crate" && o.loot_item > 0);
+    if (!isLootObj) continue;
+    let entry = byLabel.get(o.label);
+    if (!entry) {
+      entry = {
+        label: o.label,
+        count: 0,
+        chestCount: 0,
+        crateCount: 0,
+        isCrystal: isCrystalLabel(o.label),
+        isRare: isRareLabel(o.label),
+        tiles: [],
+      };
+      byLabel.set(o.label, entry);
+    }
+    entry.count++;
+    if (o.category === "crate") entry.crateCount++;
+    else entry.chestCount++;
+    entry.tiles.push({ x: o.x, y: o.y, rid: roomOfTile[o.y * W + o.x], category: o.category });
+  }
+
+  levelLootItems = Array.from(byLabel.values()).sort((a, b) => {
+    const rankA = a.isCrystal ? 0 : a.isRare ? 1 : 2;
+    const rankB = b.isCrystal ? 0 : b.isRare ? 1 : 2;
+    if (rankA !== rankB) return rankA - rankB;
+    if (b.count !== a.count) return b.count - a.count;
+    return a.label.localeCompare(b.label);
+  });
+
+  // Drop stale spotlight labels that no longer exist on this floor
+  const validLabels = new Set(levelLootItems.map((it) => it.label));
+  for (const lbl of Array.from(activeLootHighlights)) {
+    if (!validLabels.has(lbl)) activeLootHighlights.delete(lbl);
+  }
+  for (const lbl of Array.from(excludedLootLabels)) {
+    if (!validLabels.has(lbl)) excludedLootLabels.delete(lbl);
+  }
+
+  renderLootFilterList();
+}
+
+function renderLootFilterList() {
+  if (!D || !levelLootItems.length) {
+    elLootFilterSummary.textContent = "";
+    const empty = document.createElement("div");
+    empty.className = "loot-empty";
+    empty.textContent = D ? "No uncollected loot remaining on this floor." : "Load a dungeon to filter level loot.";
+    elLootFilterList.replaceChildren(empty);
+    updatePresetChips();
+    return;
+  }
+
+  const wantedCount = levelLootItems.filter((it) => !excludedLootLabels.has(it.label)).length;
+  elLootFilterSummary.textContent = `${wantedCount}/${levelLootItems.length} wanted`;
+
+  const q = lootSearchQuery.trim().toLowerCase();
+  const visible = q ? levelLootItems.filter((it) => it.label.toLowerCase().includes(q)) : levelLootItems;
+
+  if (!visible.length) {
+    const empty = document.createElement("div");
+    empty.className = "loot-empty";
+    empty.textContent = `No items matching "${lootSearchQuery.trim()}"`;
+    elLootFilterList.replaceChildren(empty);
+    updatePresetChips();
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const item of visible) {
+    const isWanted = !excludedLootLabels.has(item.label);
+    const isSpot = activeLootHighlights.has(item.label);
+
+    const row = document.createElement("div");
+    row.className = "loot-row" + (isSpot ? " spotlight" : "") + (!isWanted ? " unchecked" : "");
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = isWanted;
+    cb.title = "Include this item in Route to Loot / Target Rooms";
+    cb.addEventListener("change", () => {
+      if (cb.checked) excludedLootLabels.delete(item.label);
+      else excludedLootLabels.add(item.label);
+      classifyRooms();
+      renderLootFilterList();
+      render();
+    });
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "loot-name-btn";
+    btn.title = "Click to spotlight and locate rooms with " + item.label;
+    btn.addEventListener("click", () => {
+      if (activeLootHighlights.has(item.label)) {
+        activeLootHighlights.delete(item.label);
+      } else {
+        activeLootHighlights.add(item.label);
+      }
+      computeHighlights();
+      renderLootFilterList();
+      render();
+      if (activeLootHighlights.has(item.label) && highlightedPoints.length > 0) {
+        jumpToHighlightTarget(false);
+        closeMobileDrawer();
+      }
+    });
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "loot-name";
+    nameSpan.textContent = item.label;
+    btn.append(nameSpan);
+
+    if (item.isCrystal) {
+      const tag = document.createElement("span");
+      tag.className = "loot-tag crystal";
+      tag.textContent = "Crystal";
+      btn.append(tag);
+    } else if (item.isRare) {
+      const tag = document.createElement("span");
+      tag.className = "loot-tag rare";
+      tag.textContent = "Rare";
+      btn.append(tag);
+    }
+
+    const cnt = document.createElement("span");
+    cnt.className = "loot-cnt";
+    cnt.textContent = String(item.count);
+    btn.append(cnt);
+
+    row.append(cb, btn);
+    frag.append(row);
+  }
+  elLootFilterList.replaceChildren(frag);
+  updatePresetChips();
+}
+
+function updatePresetChips() {
+  const buttons = elLootPresets.querySelectorAll("[data-preset]");
+  const hasCrystals = levelLootItems.some((it) => it.isCrystal);
+  const hasRare = levelLootItems.some((it) => it.isRare);
+
+  let activePreset = "";
+  if (levelLootItems.length > 0) {
+    if (excludedLootLabels.size === 0) activePreset = "all";
+    else if (excludedLootLabels.size === levelLootItems.length) activePreset = "none";
+    else if (hasCrystals && levelLootItems.every((it) => excludedLootLabels.has(it.label) !== it.isCrystal)) activePreset = "crystals";
+    else if (hasRare && levelLootItems.every((it) => excludedLootLabels.has(it.label) !== it.isRare)) activePreset = "rare";
+  }
+
+  for (const btn of buttons) {
+    const p = btn.dataset.preset;
+    btn.classList.toggle("active", p === activePreset);
+    if (p === "crystals") btn.disabled = !hasCrystals;
+    else if (p === "rare") btn.disabled = !hasRare;
+    else btn.disabled = levelLootItems.length === 0;
+  }
+}
+
+function applyLootPreset(preset) {
+  if (!D || !levelLootItems.length) return;
+  excludedLootLabels.clear();
+  if (preset === "crystals") {
+    for (const it of levelLootItems) {
+      if (!it.isCrystal) excludedLootLabels.add(it.label);
+    }
+  } else if (preset === "rare") {
+    for (const it of levelLootItems) {
+      if (!it.isRare) excludedLootLabels.add(it.label);
+    }
+  } else if (preset === "none") {
+    for (const it of levelLootItems) {
+      excludedLootLabels.add(it.label);
+    }
+  }
+  classifyRooms();
+  renderLootFilterList();
+  render();
+}
+
+function clearHighlights() {
+  activeLegendHighlights.clear();
+  activeLootHighlights.clear();
+  computeHighlights();
+  renderLootFilterList();
+  render();
+}
+
+function computeHighlights() {
+  highlightedRooms = new Map();
+  highlightedPoints = [];
+  nextHighlightIdx = 0;
+
+  // Count every legend category so users immediately see what is on the floor
+  const counts = {
+    hero: 0, boss: 0, enemy: 0, npc: 0, chest: 0, crate: 0,
+    trap: 0, secret: 0, stairs: 0, door: 0, gate: 0, shrine: 0,
+    crystals: 0, skip: 0, pass: 0,
+  };
+
+  if (D) {
+    const addRoomColor = (rid, color) => {
+      if (rid >= 0 && !highlightedRooms.has(rid)) highlightedRooms.set(rid, color);
+    };
+    const seenPts = new Set();
+    const addPoint = (x, y, color, label) => {
+      const k = `${x},${y}`;
+      if (seenPts.has(k)) return;
+      seenPts.add(k);
+      highlightedPoints.push({ x, y, color, label });
+    };
+
+    if (D.hero) {
+      counts.hero = 1;
+      if (activeLegendHighlights.has("hero")) {
+        addRoomColor(roomOfTile[D.hero.y * W + D.hero.x], LEGEND_META.hero.color);
+        addPoint(D.hero.x, D.hero.y, LEGEND_META.hero.color, "Hero");
+      }
+    }
+
+    for (const a of D.actors) {
+      if (a.hidden || a.role === "hero") continue;
+      const rid = roomOfTile[a.y * W + a.x];
+      if (a.role === "boss" && a.hp > 0) {
+        counts.boss++;
+        if (activeLegendHighlights.has("boss")) {
+          addRoomColor(rid, LEGEND_META.boss.color);
+          addPoint(a.x, a.y, LEGEND_META.boss.color, `Boss (HP ${a.hp})`);
+        }
+      } else if (a.role === "enemy" && a.hp > 0) {
+        counts.enemy++;
+        if (activeLegendHighlights.has("enemy")) {
+          addRoomColor(rid, LEGEND_META.enemy.color);
+          addPoint(a.x, a.y, LEGEND_META.enemy.color, `Enemy (HP ${a.hp})`);
+        }
+      } else if (a.role === "npc" || a.role === "familiar") {
+        counts.npc++;
+        if (activeLegendHighlights.has("npc")) {
+          addRoomColor(rid, LEGEND_META.npc.color);
+          addPoint(a.x, a.y, LEGEND_META.npc.color, a.role.toUpperCase());
+        }
+      }
+    }
+
+    for (const o of D.objects) {
+      if (o.hidden || o.opened || o.broken) continue;
+      const rid = roomOfTile[o.y * W + o.x];
+      const isCrystal = isCrystalLabel(o.label);
+      if (isCrystal) {
+        counts.crystals++;
+        if (activeLegendHighlights.has("crystals")) {
+          addRoomColor(rid, LEGEND_META.crystals.color);
+          addPoint(o.x, o.y, LEGEND_META.crystals.color, o.label);
+        }
+      }
+      if (activeLootHighlights.has(o.label)) {
+        const col = isCrystal ? "#22d3ee" : "#fbbf24";
+        addRoomColor(rid, col);
+        addPoint(o.x, o.y, col, o.label);
+      }
+
+      if (o.category === "chest" || o.category === "loot") {
+        counts.chest++;
+        if (activeLegendHighlights.has("chest")) {
+          addRoomColor(rid, LEGEND_META.chest.color);
+          addPoint(o.x, o.y, LEGEND_META.chest.color, o.label);
+        }
+      } else if (o.category === "crate") {
+        if (o.loot_item > 0) counts.crate++;
+        if (activeLegendHighlights.has("crate") && o.loot_item > 0) {
+          addRoomColor(rid, LEGEND_META.crate.color);
+          addPoint(o.x, o.y, LEGEND_META.crate.color, o.label);
+        }
+      } else if (o.category === "trap") {
+        counts.trap++;
+        if (activeLegendHighlights.has("trap")) {
+          addRoomColor(rid, LEGEND_META.trap.color);
+          addPoint(o.x, o.y, LEGEND_META.trap.color, o.label);
+        }
+      } else if (o.category === "shrine" || o.category === "interact") {
+        counts.shrine++;
+        if (activeLegendHighlights.has("shrine")) {
+          addRoomColor(rid, LEGEND_META.shrine.color);
+          addPoint(o.x, o.y, LEGEND_META.shrine.color, o.label);
+        }
+      } else if (o.category === "portal") {
+        counts.stairs++;
+        if (activeLegendHighlights.has("stairs")) {
+          addRoomColor(rid, LEGEND_META.stairs.color);
+          addPoint(o.x, o.y, LEGEND_META.stairs.color, "Portal");
+        }
+      }
+    }
+
+    for (let i = 0; i < W * H; i++) {
+      const a = D.tiles_a[i], b = D.tiles_b[i];
+      const x = i % W, y = (i - x) / W;
+      if (a === 5) {
+        counts.secret++;
+        if (activeLegendHighlights.has("secret")) {
+          const touched = connRooms.get(i);
+          if (touched) for (const rid of touched) addRoomColor(rid, LEGEND_META.secret.color);
+          addPoint(x, y, LEGEND_META.secret.color, "Secret Wall");
+        }
+      } else if (isStairsFloor(a, b)) {
+        counts.stairs++;
+        if (activeLegendHighlights.has("stairs")) {
+          addRoomColor(roomOfTile[i], LEGEND_META.stairs.color);
+          addPoint(x, y, LEGEND_META.stairs.color, (b & 31) === 18 ? "Stairs Up" : "Stairs / Exit");
+        }
+      } else if (a === 3 && (b & 32) === 0) {
+        counts.door++;
+        if (activeLegendHighlights.has("door")) {
+          const touched = connRooms.get(i);
+          if (touched) for (const rid of touched) addRoomColor(rid, LEGEND_META.door.color);
+          addPoint(x, y, LEGEND_META.door.color, "Door");
+        }
+      } else if ((a === 8 || a === 9) && (b & 32) === 0) {
+        counts.gate++;
+        if (activeLegendHighlights.has("gate")) {
+          const touched = connRooms.get(i);
+          if (touched) for (const rid of touched) addRoomColor(rid, LEGEND_META.gate.color);
+          addPoint(x, y, LEGEND_META.gate.color, "Locked Gate");
+        }
+      }
+    }
+
+    for (const r of rooms) {
+      if (r.status === "skip") {
+        counts.skip++;
+        if (activeLegendHighlights.has("skip")) addRoomColor(r.id, LEGEND_META.skip.color);
+      } else if (r.status === "pass") {
+        counts.pass++;
+        if (activeLegendHighlights.has("pass")) addRoomColor(r.id, LEGEND_META.pass.color);
+      }
+    }
+
+    // Sort highlighted targets by Euclidean distance from Hero for smooth Next cycling
+    if (D.hero && highlightedPoints.length > 1) {
+      const hx = D.hero.x, hy = D.hero.y;
+      highlightedPoints.sort(
+        (p, q) => (p.x - hx) * (p.x - hx) + (p.y - hy) * (p.y - hy) - ((q.x - hx) * (q.x - hx) + (q.y - hy) * (q.y - hy))
+      );
+    }
+  }
+
+  // Update Legend button badges & active state
+  const legBtns = elLegendGrid.querySelectorAll(".leg-item[data-hl]");
+  for (const btn of legBtns) {
+    const key = btn.dataset.hl;
+    const cnt = counts[key] || 0;
+    btn.classList.toggle("active", activeLegendHighlights.has(key));
+    btn.classList.toggle("empty-zero", Boolean(D) && cnt === 0 && !activeLegendHighlights.has(key));
+    const cntEl = btn.querySelector(".leg-cnt");
+    if (cntEl) cntEl.textContent = D ? String(cnt) : "";
+  }
+
+  const hasAny = activeLegendHighlights.size > 0 || activeLootHighlights.size > 0;
+  elBtnClearHighlight.classList.toggle("hidden", !hasAny);
+
+  if (D && hasAny) {
+    const names = [
+      ...Array.from(activeLegendHighlights, (k) => LEGEND_META[k]?.label || k),
+      ...Array.from(activeLootHighlights),
+    ];
+    const summary = names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", ");
+    const ptPart = highlightedPoints.length ? `${highlightedPoints.length} match${highlightedPoints.length === 1 ? "" : "es"}` : "0 matches";
+    const rmPart = highlightedRooms.size ? ` in ${highlightedRooms.size} room${highlightedRooms.size === 1 ? "" : "s"}` : "";
+    elHighlightBannerText.textContent = `Spotlight: ${summary} — ${ptPart}${rmPart}`;
+    elBtnBannerNext.classList.toggle("hidden", highlightedPoints.length === 0);
+    elHighlightBanner.classList.remove("hidden");
+  } else {
+    elHighlightBanner.classList.add("hidden");
+  }
+}
+
+function jumpToHighlightTarget(advance = true) {
+  if (!D || !highlightedPoints.length) return;
+  const idx = nextHighlightIdx % highlightedPoints.length;
+  if (advance) nextHighlightIdx = (nextHighlightIdx + 1) % highlightedPoints.length;
+  else nextHighlightIdx = (idx + 1) % highlightedPoints.length;
+  const pt = highlightedPoints[idx];
+  centerOn(pt.x, pt.y);
+  hoverX = pt.x;
+  hoverY = pt.y;
+  updateInspector(pt.x, pt.y, true);
+  render();
 }
 
 function renderMetaRows(rows) {
@@ -720,6 +1183,9 @@ function applyParsedData(parsed, sourceLabel) {
       ["Save Time", parsed.save_time_str],
     ]);
     elStatsGrid.replaceChildren();
+    levelLootItems = [];
+    renderLootFilterList();
+    computeHighlights();
     render();
     if (parsed.dungeon_mode === 2) {
       showStatusOverlay(
@@ -783,11 +1249,18 @@ function applyParsedData(parsed, sourceLabel) {
   }
   renderMetaRows(metaRows);
 
+  const dungeonKey = `${D.level_id}:${D.seed}:${W}x${H}`;
+  const isNewDungeon = dungeonKey !== lastDungeonKey;
+  if (isNewDungeon) {
+    excludedLootLabels.clear();
+    activeLootHighlights.clear();
+  }
+
   buildRoomGraph();
+  buildLevelLootIndex();
   classifyRooms();
 
-  const dungeonKey = `${D.level_id}:${D.seed}:${W}x${H}`;
-  if (dungeonKey !== lastDungeonKey) {
+  if (isNewDungeon) {
     lastDungeonKey = dungeonKey;
     fitMap();
   } else {
@@ -832,7 +1305,12 @@ function centerHero() {
 }
 
 function jumpNextLoot() {
-  if (!D || !targetRoomList.length) return;
+  if (!D) return;
+  if (highlightedPoints.length > 0 && (activeLegendHighlights.size > 0 || activeLootHighlights.size > 0)) {
+    jumpToHighlightTarget(true);
+    return;
+  }
+  if (!targetRoomList.length) return;
   const rid = targetRoomList[nextLootIdx % targetRoomList.length];
   nextLootIdx = (nextLootIdx + 1) % targetRoomList.length;
   const r = rooms[rid];
@@ -865,6 +1343,7 @@ function render() {
   const showGrid = document.getElementById("optGrid").checked;
   const markSkip = document.getElementById("optMarkSkip").checked;
   const showRoute = document.getElementById("optRoute").checked;
+  const hasSpotlight = activeLegendHighlights.size > 0 || activeLootHighlights.size > 0;
 
   const s = scale;
   const x0 = Math.max(0, Math.floor(-ox / s));
@@ -912,6 +1391,18 @@ function render() {
       if (rStatus === "skip") {
         ctx.fillStyle = skipPattern;
         ctx.fillRect(px, py, Math.ceil(s), Math.ceil(s));
+      }
+
+      // Spotlight room tinting: make rooms containing highlighted targets pop immediately
+      if (hasSpotlight && (a === 1 || a === 10) && rid >= 0) {
+        const hlColor = highlightedRooms.get(rid);
+        if (hlColor) {
+          ctx.fillStyle = hexToRgba(hlColor, 0.28);
+          ctx.fillRect(px, py, Math.ceil(s), Math.ceil(s));
+        } else {
+          ctx.fillStyle = "rgba(9, 11, 16, 0.45)";
+          ctx.fillRect(px, py, Math.ceil(s), Math.ceil(s));
+        }
       }
 
       if (markSkip && (a === 3 || a === 8 || a === 9)) {
@@ -1091,6 +1582,38 @@ function render() {
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = Math.max(1.5, s * 0.1);
     ctx.stroke();
+  }
+
+  // 4. Spotlight beacon rings around highlighted targets (always visible even when zoomed out)
+  if (hasSpotlight && highlightedPoints.length > 0) {
+    ctx.save();
+    for (const pt of highlightedPoints) {
+      const i = pt.y * W + pt.x;
+      if (!showFull && !D.explored[i]) continue;
+      const cx = ox + (pt.x + 0.5) * s;
+      const cy = oy + (pt.y + 0.5) * s;
+      if (cx < -30 || cx > rect.width + 30 || cy < -30 || cy > rect.height + 30) continue;
+      const rOuter = Math.max(9, s * 0.85);
+      const rInner = Math.max(5.5, s * 0.56);
+
+      ctx.fillStyle = hexToRgba(pt.color, 0.22);
+      ctx.beginPath();
+      ctx.arc(cx, cy, rOuter, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = Math.max(2, s * 0.14);
+      ctx.beginPath();
+      ctx.arc(cx, cy, rInner, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rInner + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Hover/selection highlight
@@ -1320,6 +1843,12 @@ elBtnAuthAction.addEventListener("click", () => {
     parsedData = null;
     D = null;
     lastDungeonKey = "";
+    levelLootItems = [];
+    excludedLootLabels.clear();
+    activeLegendHighlights.clear();
+    activeLootHighlights.clear();
+    renderLootFilterList();
+    computeHighlights();
     hideStatusOverlay();
     render();
     showAuthOverlay(false);
@@ -1393,11 +1922,41 @@ document.getElementById("btnMenuToggle").addEventListener("click", () => {
 });
 document.getElementById("sidebarBackdrop").addEventListener("click", closeMobileDrawer);
 
+elBtnClearHighlight.addEventListener("click", clearHighlights);
+elBtnBannerClear.addEventListener("click", clearHighlights);
+elBtnBannerNext.addEventListener("click", () => jumpToHighlightTarget(true));
+
+elLegendGrid.addEventListener("click", (e) => {
+  const btn = e.target.closest(".leg-item[data-hl]");
+  if (!btn || !D) return;
+  const key = btn.dataset.hl;
+  if (activeLegendHighlights.has(key)) {
+    activeLegendHighlights.delete(key);
+  } else {
+    activeLegendHighlights.add(key);
+  }
+  computeHighlights();
+  render();
+});
+
+elLootPresets.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-preset]");
+  if (!btn || btn.disabled) return;
+  applyLootPreset(btn.dataset.preset);
+});
+
+elLootSearchInput.addEventListener("input", () => {
+  lootSearchQuery = elLootSearchInput.value;
+  renderLootFilterList();
+});
+
 // Keyboard shortcuts (ignored while typing in an input)
 window.addEventListener("keydown", (e) => {
   const tag = e.target?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-  if (e.key === "r" || e.key === "R") {
+  if (e.key === "Escape") {
+    if (activeLegendHighlights.size > 0 || activeLootHighlights.size > 0) clearHighlights();
+  } else if (e.key === "r" || e.key === "R") {
     if (session) doCloudSync();
   } else if (e.key === "f" || e.key === "F") {
     fitMap();

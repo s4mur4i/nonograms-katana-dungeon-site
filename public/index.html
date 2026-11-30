@@ -59,6 +59,21 @@
     </div>
 
     <div class="section">
+      <div class="section-title-row">
+        <span class="section-title">Level Loot Filter</span>
+        <span class="mini-count" id="lootFilterSummary"></span>
+      </div>
+      <div class="preset-row" id="lootPresets">
+        <button type="button" class="chip-btn" data-preset="all" title="Include all remaining loot in route">All</button>
+        <button type="button" class="chip-btn" data-preset="crystals" title="Only Crystals, Quartz, Diamonds">Crystals</button>
+        <button type="button" class="chip-btn" data-preset="rare" title="Crystals, Pages, Cherries, Iron, Treasures, Artifacts">Rare</button>
+        <button type="button" class="chip-btn" data-preset="none" title="Uncheck all loot items">None</button>
+      </div>
+      <input type="search" id="lootSearchInput" class="search-input" placeholder="Filter items on this floor..." autocomplete="off" />
+      <div id="lootFilterList" class="loot-list"></div>
+    </div>
+
+    <div class="section">
       <div class="section-title">Room Filtering</div>
       <label class="toggle"><input type="checkbox" id="optMarkSkip" checked /> Mark Empty / Skip Rooms</label>
       <label class="toggle"><input type="checkbox" id="optRoute" checked /> Show Route to Loot</label>
@@ -94,28 +109,37 @@
     </div>
 
     <div class="section">
-      <div class="section-title">Legend</div>
-      <div class="legend">
-        <div class="leg-item"><span class="swatch sw-hero"></span>Hero</div>
-        <div class="leg-item"><span class="swatch sw-boss"></span>Boss</div>
-        <div class="leg-item"><span class="swatch sw-enemy"></span>Enemy</div>
-        <div class="leg-item"><span class="swatch sw-npc"></span>NPC / Familiar</div>
-        <div class="leg-item"><span class="swatch sw-chest"></span>Chest / Loot</div>
-        <div class="leg-item"><span class="swatch sw-crate"></span>Crate / Barrel</div>
-        <div class="leg-item"><span class="swatch sw-trap"></span>Trap</div>
-        <div class="leg-item"><span class="swatch sw-secret"></span>Secret Wall</div>
-        <div class="leg-item"><span class="swatch sw-stairs"></span>Stairs / Portal</div>
-        <div class="leg-item"><span class="swatch sw-door"></span>Door</div>
-        <div class="leg-item"><span class="swatch sw-gate"></span>Locked Gate</div>
-        <div class="leg-item"><span class="swatch sw-shrine"></span>Shrine / Lever</div>
-        <div class="leg-item"><span class="swatch sw-skip"></span>Skip Room (&times;)</div>
-        <div class="leg-item"><span class="swatch sw-pass"></span>Pass-Through</div>
+      <div class="section-title-row">
+        <span class="section-title">Legend (Click to Highlight)</span>
+        <button type="button" id="btnClearHighlight" class="link-btn hidden">Clear</button>
+      </div>
+      <div class="legend" id="legendGrid">
+        <button type="button" class="leg-item" data-hl="hero"><span class="swatch sw-hero"></span><span class="leg-label">Hero</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="boss"><span class="swatch sw-boss"></span><span class="leg-label">Boss</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="enemy"><span class="swatch sw-enemy"></span><span class="leg-label">Enemy</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="npc"><span class="swatch sw-npc"></span><span class="leg-label">NPC / Fam</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="chest"><span class="swatch sw-chest"></span><span class="leg-label">Chest / Loot</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="crate"><span class="swatch sw-crate"></span><span class="leg-label">Crate</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="trap"><span class="swatch sw-trap"></span><span class="leg-label">Trap</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="secret"><span class="swatch sw-secret"></span><span class="leg-label">Secret Wall</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="stairs"><span class="swatch sw-stairs"></span><span class="leg-label">Stairs / Portal</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="door"><span class="swatch sw-door"></span><span class="leg-label">Door</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="gate"><span class="swatch sw-gate"></span><span class="leg-label">Locked Gate</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="shrine"><span class="swatch sw-shrine"></span><span class="leg-label">Shrine / Lever</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="crystals"><span class="swatch sw-crystal"></span><span class="leg-label">Crystals</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="skip"><span class="swatch sw-skip"></span><span class="leg-label">Skip Room</span><span class="leg-cnt"></span></button>
+        <button type="button" class="leg-item" data-hl="pass"><span class="swatch sw-pass"></span><span class="leg-label">Pass-Thru</span><span class="leg-cnt"></span></button>
       </div>
     </div>
   </aside>
 
   <main id="stage">
     <canvas id="mapCanvas"></canvas>
+    <div id="highlightBanner" class="hidden">
+      <span id="highlightBannerText"></span>
+      <button type="button" id="btnBannerNext" class="btn-sm">Next</button>
+      <button type="button" id="btnBannerClear" class="btn-sm">Clear</button>
+    </div>
     <div id="mobileInspector" class="hidden"></div>
     <div id="hint">Scroll / pinch to zoom &bull; Drag to pan &bull; Hover / tap to inspect &bull; Keys: R F H N</div>
 
