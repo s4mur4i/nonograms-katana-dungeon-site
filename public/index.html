@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Nonograms Katana — Dungeon Map</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="mobileBar">
+    <button id="btnMenuToggle" class="icon-btn" title="Toggle sidebar" aria-label="Toggle sidebar">&#9776;</button>
+    <div class="mobile-title">
+      <span>Dungeon Map</span>
+      <span class="badge" id="lvlBadgeMobile">—</span>
+    </div>
+    <div class="mobile-actions">
+      <button id="btnMobileSync" class="btn-primary btn-sm" title="Sync now">Sync</button>
+      <button id="btnMobileNext" class="btn-sm" title="Next loot room">Loot</button>
+    </div>
+  </div>
+
+  <div id="sidebarBackdrop"></div>
+
+  <aside id="sidebar">
+    <h1>
+      <span>Dungeon Map</span>
+      <span class="badge" id="lvlBadge">—</span>
+    </h1>
+
+    <div class="account-box" id="accountBox">
+      <div class="account-row">
+        <div class="account-user">
+          <span class="status-dot" id="statusDot"></span>
+          <strong id="userLabel">Not signed in</strong>
+        </div>
+        <button id="btnAuthAction" class="btn-sm">Sign In</button>
+      </div>
+      <div class="sync-controls">
+        <button id="btnSync" class="btn-primary" disabled>Sync Now</button>
+        <select id="autoRefreshSelect" title="Auto-refresh interval">
+          <option value="0">Auto: Off</option>
+          <option value="15">Auto: 15s</option>
+          <option value="30">Auto: 30s</option>
+          <option value="60">Auto: 60s</option>
+        </select>
+        <label class="file-btn" title="Open a local guild.dat file offline">
+          .dat
+          <input type="file" id="fileInput" accept=".dat,application/octet-stream" hidden />
+        </label>
+      </div>
+      <div class="sync-msg" id="syncMsg">Sign in or drop a local guild.dat file.</div>
+    </div>
+
+    <div class="meta" id="metaBox"></div>
+
+    <div class="section">
+      <div class="section-title">Remaining</div>
+      <div class="stats-grid" id="statsGrid"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Room Filtering</div>
+      <label class="toggle"><input type="checkbox" id="optMarkSkip" checked /> Mark Empty / Skip Rooms</label>
+      <label class="toggle"><input type="checkbox" id="optRoute" checked /> Show Route to Loot</label>
+      <label class="toggle"><input type="checkbox" id="optWantCrates" checked /> Count Crates with Loot</label>
+      <label class="toggle"><input type="checkbox" id="optWantEnemies" /> Count Enemies as Targets</label>
+      <label class="toggle"><input type="checkbox" id="optWantTorches" /> Count Torches / Campfires</label>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Layers</div>
+      <label class="toggle"><input type="checkbox" id="optFullMap" checked /> Reveal Unexplored (Full Map)</label>
+      <label class="toggle"><input type="checkbox" id="optLoot" checked /> Chests, Loot &amp; Crates</label>
+      <label class="toggle"><input type="checkbox" id="optTraps" checked /> Traps (incl. Hidden)</label>
+      <label class="toggle"><input type="checkbox" id="optEnemies" checked /> Enemies, Bosses &amp; NPCs</label>
+      <label class="toggle"><input type="checkbox" id="optSecrets" checked /> Secret Walls &amp; Doors</label>
+      <label class="toggle"><input type="checkbox" id="optGrid" /> Grid Lines</label>
+    </div>
+
+    <div class="section">
+      <div class="section-title">View</div>
+      <div class="btn-row">
+        <button id="btnFit" title="Shortcut: F">Fit Map</button>
+        <button id="btnHero" title="Shortcut: H">Center Hero</button>
+        <button id="btnNextLoot" title="Shortcut: N">Next Loot</button>
+        <button id="btnZoomIn" title="Shortcut: +">+</button>
+        <button id="btnZoomOut" title="Shortcut: -">&minus;</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Tile Inspector</div>
+      <div id="inspector">Hover or tap any tile to inspect terrain, room status, loot, traps, and enemies.</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Legend</div>
+      <div class="legend">
+        <div class="leg-item"><span class="swatch" style="background:#22c55e;border-radius:50%"></span>Hero</div>
+        <div class="leg-item"><span class="swatch" style="background:#ef4444"></span>Boss</div>
+        <div class="leg-item"><span class="swatch" style="background:#f87171;border-radius:50%"></span>Enemy</div>
+        <div class="leg-item"><span class="swatch" style="background:#38bdf8;border-radius:50%"></span>NPC / Familiar</div>
+        <div class="leg-item"><span class="swatch" style="background:#fbbf24"></span>Chest / Loot</div>
+        <div class="leg-item"><span class="swatch" style="background:#a1887f"></span>Crate / Barrel</div>
+        <div class="leg-item"><span class="swatch" style="background:#facc15"></span>Trap</div>
+        <div class="leg-item"><span class="swatch" style="background:#e879f9"></span>Secret Wall</div>
+        <div class="leg-item"><span class="swatch" style="background:#22d3ee"></span>Stairs / Portal</div>
+        <div class="leg-item"><span class="swatch" style="background:#c47f2e"></span>Door</div>
+        <div class="leg-item"><span class="swatch" style="background:#f97316"></span>Locked Gate</div>
+        <div class="leg-item"><span class="swatch" style="background:#a78bfa"></span>Shrine / Lever</div>
+        <div class="leg-item"><span class="swatch" style="background:#3b1a22;border-color:#ef4444"></span>Skip Room (&times;)</div>
+        <div class="leg-item"><span class="swatch" style="background:#1c2938;border-color:#38bdf8"></span>Pass-Through</div>
+      </div>
+    </div>
+  </aside>
+
+  <main id="stage">
+    <canvas id="mapCanvas"></canvas>
+    <div id="mobileInspector" class="hidden"></div>
+    <div id="hint">Scroll / pinch to zoom &bull; Drag to pan &bull; Hover / tap to inspect &bull; Keys: R F H N</div>
+
+    <!-- Sign-in overlay -->
+    <div id="authOverlay" class="overlay hidden">
+      <div class="card">
+        <div class="card-header">
+          <h2>Nonograms Katana Dungeon Map</h2>
+          <button id="btnCloseAuth" class="icon-btn hidden" aria-label="Close">&times;</button>
+        </div>
+        <p class="card-sub">Read-only cloud dungeon viewer with full room routing, hidden traps, secret walls, and pre-rolled chest loot.</p>
+
+        <form id="loginForm" autocomplete="on">
+          <div class="field">
+            <label for="inputEmail">Account Email</label>
+            <input id="inputEmail" type="email" autocomplete="username" placeholder="you@example.com" required />
+          </div>
+          <div class="field">
+            <label for="inputPassword">Password</label>
+            <input id="inputPassword" type="password" autocomplete="current-password" placeholder="Your Nonograms Katana password" required />
+          </div>
+          <div class="field hidden" id="passcodeField">
+            <label for="inputAppPass">Site Passcode</label>
+            <input id="inputAppPass" type="password" placeholder="Required by this instance" />
+          </div>
+          <div id="authError" class="error-box hidden"></div>
+          <button type="submit" id="btnLoginSubmit" class="btn-primary btn-full">Sign In &amp; Sync Map</button>
+        </form>
+
+        <div class="divider"><span>or use offline</span></div>
+
+        <label class="btn-outline btn-full file-drop-btn">
+          Load local guild.dat file
+          <input type="file" id="fileInputModal" accept=".dat,application/octet-stream" hidden />
+        </label>
+
+        <p class="privacy-note">
+          <strong>Read-only &amp; stateless:</strong> Your password is hashed locally (SHA-256) in your browser before signing in. Your session token is stored only in this browser's <code>localStorage</code>. This app only calls <code>login.php</code> and <code>syncget4.php</code> — it never modifies your cloud save.
+        </p>
+      </div>
+    </div>
+
+    <!-- Non-dungeon status overlay -->
+    <div id="statusOverlay" class="overlay hidden">
+      <div class="card status-card">
+        <h2 id="statusTitle">Not in a Dungeon</h2>
+        <p id="statusDesc" class="card-sub"></p>
+        <div class="btn-row center-row">
+          <button id="btnStatusSync" class="btn-primary">Sync Now</button>
+          <label class="btn-outline file-drop-btn-inline">
+            Load local .dat
+            <input type="file" id="fileInputStatus" accept=".dat,application/octet-stream" hidden />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drag-and-drop highlight -->
+    <div id="dropOverlay" class="overlay hidden">
+      <div class="drop-box">Drop <code>guild.dat</code> here to view offline</div>
+    </div>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

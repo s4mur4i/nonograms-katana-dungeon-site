@@ -1,0 +1,12 @@
+name = "nonograms-katana-dungeon-map"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Optional: uncomment or set via `wrangler secret put APP_PASS` to require a
+# shared passcode before using /api/login and /api/syncget.
+# [vars]
+# ALLOWED_ORIGIN = "*"
