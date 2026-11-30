@@ -6,7 +6,7 @@ compatibility_date = "2025-01-01"
 directory = "./public"
 binding = "ASSETS"
 
-# Optional: uncomment or set via `wrangler secret put APP_PASS` to require a
-# shared passcode before using /api/login and /api/syncget.
+# Optional: uncomment to allow a specific extra origin (defaults to same-origin only),
+# or set `wrangler secret put APP_PASS` to require a shared passcode on /api/*.
 # [vars]
-# ALLOWED_ORIGIN = "*"
+# ALLOWED_ORIGIN = "https://your-other-origin.example"

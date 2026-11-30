@@ -96,20 +96,20 @@
     <div class="section">
       <div class="section-title">Legend</div>
       <div class="legend">
-        <div class="leg-item"><span class="swatch" style="background:#22c55e;border-radius:50%"></span>Hero</div>
-        <div class="leg-item"><span class="swatch" style="background:#ef4444"></span>Boss</div>
-        <div class="leg-item"><span class="swatch" style="background:#f87171;border-radius:50%"></span>Enemy</div>
-        <div class="leg-item"><span class="swatch" style="background:#38bdf8;border-radius:50%"></span>NPC / Familiar</div>
-        <div class="leg-item"><span class="swatch" style="background:#fbbf24"></span>Chest / Loot</div>
-        <div class="leg-item"><span class="swatch" style="background:#a1887f"></span>Crate / Barrel</div>
-        <div class="leg-item"><span class="swatch" style="background:#facc15"></span>Trap</div>
-        <div class="leg-item"><span class="swatch" style="background:#e879f9"></span>Secret Wall</div>
-        <div class="leg-item"><span class="swatch" style="background:#22d3ee"></span>Stairs / Portal</div>
-        <div class="leg-item"><span class="swatch" style="background:#c47f2e"></span>Door</div>
-        <div class="leg-item"><span class="swatch" style="background:#f97316"></span>Locked Gate</div>
-        <div class="leg-item"><span class="swatch" style="background:#a78bfa"></span>Shrine / Lever</div>
-        <div class="leg-item"><span class="swatch" style="background:#3b1a22;border-color:#ef4444"></span>Skip Room (&times;)</div>
-        <div class="leg-item"><span class="swatch" style="background:#1c2938;border-color:#38bdf8"></span>Pass-Through</div>
+        <div class="leg-item"><span class="swatch sw-hero"></span>Hero</div>
+        <div class="leg-item"><span class="swatch sw-boss"></span>Boss</div>
+        <div class="leg-item"><span class="swatch sw-enemy"></span>Enemy</div>
+        <div class="leg-item"><span class="swatch sw-npc"></span>NPC / Familiar</div>
+        <div class="leg-item"><span class="swatch sw-chest"></span>Chest / Loot</div>
+        <div class="leg-item"><span class="swatch sw-crate"></span>Crate / Barrel</div>
+        <div class="leg-item"><span class="swatch sw-trap"></span>Trap</div>
+        <div class="leg-item"><span class="swatch sw-secret"></span>Secret Wall</div>
+        <div class="leg-item"><span class="swatch sw-stairs"></span>Stairs / Portal</div>
+        <div class="leg-item"><span class="swatch sw-door"></span>Door</div>
+        <div class="leg-item"><span class="swatch sw-gate"></span>Locked Gate</div>
+        <div class="leg-item"><span class="swatch sw-shrine"></span>Shrine / Lever</div>
+        <div class="leg-item"><span class="swatch sw-skip"></span>Skip Room (&times;)</div>
+        <div class="leg-item"><span class="swatch sw-pass"></span>Pass-Through</div>
       </div>
     </div>
   </aside>
@@ -141,6 +141,10 @@
             <label for="inputAppPass">Site Passcode</label>
             <input id="inputAppPass" type="password" placeholder="Required by this instance" />
           </div>
+          <label class="toggle remember-toggle">
+            <input type="checkbox" id="optRememberSession" checked />
+            Keep me signed in on this device
+          </label>
           <div id="authError" class="error-box hidden"></div>
           <button type="submit" id="btnLoginSubmit" class="btn-primary btn-full">Sign In &amp; Sync Map</button>
         </form>

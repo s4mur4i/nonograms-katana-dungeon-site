@@ -69,6 +69,7 @@ const elInputEmail = document.getElementById("inputEmail");
 const elInputPassword = document.getElementById("inputPassword");
 const elPasscodeField = document.getElementById("passcodeField");
 const elInputAppPass = document.getElementById("inputAppPass");
+const elOptRemember = document.getElementById("optRememberSession");
 const elAuthError = document.getElementById("authError");
 const elBtnLoginSubmit = document.getElementById("btnLoginSubmit");
 
@@ -81,7 +82,7 @@ const elDropOverlay = document.getElementById("dropOverlay");
 // Application state
 // ---------------------------------------------------------------------------
 let session = loadSession();
-let appPass = localStorage.getItem(APPPASS_KEY) || "";
+let appPass = loadAppPass();
 let passRequired = false;
 let autoRefreshTimer = null;
 let syncing = false;
@@ -136,28 +137,45 @@ const skipPattern = (function () {
 })();
 
 // ---------------------------------------------------------------------------
-// Storage helpers
+// Storage helpers (localStorage when remembered, sessionStorage otherwise)
 // ---------------------------------------------------------------------------
 function loadSession() {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const obj = JSON.parse(raw);
-    if (obj && obj.idn1 && obj.idn2 && obj.uid) return obj;
-  } catch {
-    // ignore corrupt storage
+  for (const store of [sessionStorage, localStorage]) {
+    try {
+      const raw = store.getItem(SESSION_KEY);
+      if (!raw) continue;
+      const obj = JSON.parse(raw);
+      if (obj && obj.idn1 && obj.idn2 && obj.uid) return obj;
+    } catch {
+      // ignore corrupt storage
+    }
   }
   return null;
 }
 
-function saveSession(next) {
+function saveSession(next, remember = true) {
   session = next;
+  localStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(SESSION_KEY);
   if (next) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(next));
-  } else {
-    localStorage.removeItem(SESSION_KEY);
+    const store = remember ? localStorage : sessionStorage;
+    store.setItem(SESSION_KEY, JSON.stringify(next));
   }
   updateAuthUi();
+}
+
+function loadAppPass() {
+  return sessionStorage.getItem(APPPASS_KEY) || localStorage.getItem(APPPASS_KEY) || "";
+}
+
+function saveAppPass(next, remember = true) {
+  appPass = next || "";
+  localStorage.removeItem(APPPASS_KEY);
+  sessionStorage.removeItem(APPPASS_KEY);
+  if (appPass) {
+    const store = remember ? localStorage : sessionStorage;
+    store.setItem(APPPASS_KEY, appPass);
+  }
 }
 
 function loadPrefs() {
@@ -269,10 +287,9 @@ async function checkApiHealth() {
   }
 }
 
-async function doLogin(email, password, enteredPasscode) {
+async function doLogin(email, password, enteredPasscode, remember) {
   if (passRequired) {
-    appPass = enteredPasscode.trim();
-    localStorage.setItem(APPPASS_KEY, appPass);
+    saveAppPass(enteredPasscode.trim(), remember);
   }
   const uid = session?.uid && session.uid.length === 32 ? session.uid : generateUid();
   const passwordHash = await hashPassword(password);
@@ -307,7 +324,7 @@ async function doLogin(email, password, enteredPasscode) {
   }
 
   const newSession = parseLoginResponse(bytes, uid);
-  saveSession(newSession);
+  saveSession(newSession, remember);
   return newSession;
 }
 
@@ -651,16 +668,39 @@ function classifyRooms() {
   updateStats(targetCnt, passCnt, skipCnt);
 }
 
+function renderMetaRows(rows) {
+  const frag = document.createDocumentFragment();
+  for (const [k, v] of rows) {
+    const span = document.createElement("span");
+    span.textContent = String(k);
+    const strong = document.createElement("strong");
+    strong.textContent = String(v);
+    frag.append(span, strong);
+  }
+  elMetaBox.replaceChildren(frag);
+}
+
 function updateStats(targetCnt, passCnt, skipCnt) {
   const statCards = [
-    ["Chests / Loot", activeChests, "#fbbf24"],
-    ["Enemies / Boss", `${livingEnemies} / ${livingBosses}`, "#f87171"],
-    ["Rooms: Go / Skip", `${targetCnt} / ${skipCnt}`, "#4ade80"],
-    ["Pass-Thru / Traps", `${passCnt} / ${activeTraps}`, "#38bdf8"],
+    ["Chests / Loot", activeChests, "stat-amber"],
+    ["Enemies / Boss", `${livingEnemies} / ${livingBosses}`, "stat-red"],
+    ["Rooms: Go / Skip", `${targetCnt} / ${skipCnt}`, "stat-green"],
+    ["Pass-Thru / Traps", `${passCnt} / ${activeTraps}`, "stat-cyan"],
   ];
-  elStatsGrid.innerHTML = statCards
-    .map(([k, v, c]) => `<div class="stat-card"><div class="v" style="color:${c}">${v}</div><div class="k">${k}</div></div>`)
-    .join("");
+  const frag = document.createDocumentFragment();
+  for (const [label, value, colorClass] of statCards) {
+    const card = document.createElement("div");
+    card.className = "stat-card";
+    const vEl = document.createElement("div");
+    vEl.className = `v ${colorClass}`;
+    vEl.textContent = String(value);
+    const kEl = document.createElement("div");
+    kEl.className = "k";
+    kEl.textContent = label;
+    card.append(vEl, kEl);
+    frag.append(card);
+  }
+  elStatsGrid.replaceChildren(frag);
 }
 
 function applyParsedData(parsed, sourceLabel) {
@@ -675,8 +715,11 @@ function applyParsedData(parsed, sourceLabel) {
     lastDungeonKey = "";
     elLvlBadge.textContent = parsed.dungeon_mode === 2 ? "Auto" : "Idle";
     elLvlBadgeMobile.textContent = elLvlBadge.textContent;
-    elMetaBox.innerHTML = `<span>Guild Ver</span><strong>v${parsed.guild_version}</strong><span>Save Time</span><strong>${parsed.save_time_str}</strong>`;
-    elStatsGrid.innerHTML = "";
+    renderMetaRows([
+      ["Guild Ver", `v${parsed.guild_version}`],
+      ["Save Time", parsed.save_time_str],
+    ]);
+    elStatsGrid.replaceChildren();
     render();
     if (parsed.dungeon_mode === 2) {
       showStatusOverlay(
@@ -738,7 +781,7 @@ function applyParsedData(parsed, sourceLabel) {
     metaRows.push(["Hero Pos", `(${D.hero.x}, ${D.hero.y})`]);
     metaRows.push(["Hero Stats", `HP ${D.hero.hp} · EN ${D.hero.energy} · MP ${D.hero.mp}`]);
   }
-  elMetaBox.innerHTML = metaRows.map(([k, v]) => `<span>${k}</span><strong>${v}</strong>`).join("");
+  renderMetaRows(metaRows);
 
   buildRoomGraph();
   classifyRooms();
@@ -1270,6 +1313,10 @@ elBtnAuthAction.addEventListener("click", () => {
   if (session) {
     stopAutoRefresh();
     saveSession(null);
+    saveAppPass("");
+    elInputEmail.value = "";
+    elInputPassword.value = "";
+    elInputAppPass.value = "";
     parsedData = null;
     D = null;
     lastDungeonKey = "";
@@ -1291,8 +1338,8 @@ elLoginForm.addEventListener("submit", async (e) => {
   elBtnLoginSubmit.disabled = true;
   elBtnLoginSubmit.textContent = "Signing in...";
   try {
-    await doLogin(elInputEmail.value, elInputPassword.value, elInputAppPass.value);
-    elInputPassword.value = "";
+    const remember = elOptRemember ? elOptRemember.checked : true;
+    await doLogin(elInputEmail.value, elInputPassword.value, elInputAppPass.value, remember);
     hideAuthOverlay();
     configureAutoRefresh();
     await doCloudSync();
@@ -1300,6 +1347,8 @@ elLoginForm.addEventListener("submit", async (e) => {
     elAuthError.textContent = err?.message || String(err);
     elAuthError.classList.remove("hidden");
   } finally {
+    // Always wipe password field from DOM, even if login failed
+    elInputPassword.value = "";
     elBtnLoginSubmit.disabled = false;
     elBtnLoginSubmit.textContent = "Sign In & Sync Map";
   }

@@ -5,6 +5,11 @@ const LOGIN_URL = "https://ucdevs.com/ujc/login.php";
 const SYNCGET_URL = "https://ucdevs.com/ujc/syncget4.php";
 const UPSTREAM_UA = "Dalvik/2.1.0";
 
+const RE_SHA256_B64 = /^[A-Za-z0-9+/]{43}=$/;
+const RE_UID_HEX = /^[0-9a-fA-F]{16,64}$/;
+const RE_DIGITS = /^\d{1,16}$/;
+const RE_TOKEN = /^[^\s\x00-\x1f]{1,256}$/;
+
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -15,29 +20,58 @@ const MIME_TYPES = {
   ".png": "image/png",
 };
 
-function corsHeaders(env) {
-  return {
-    "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN || "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-App-Pass",
-    "Access-Control-Max-Age": "86400",
-  };
-}
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "connect-src 'self'",
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join("; ");
 
 function securityHeaders() {
   return {
+    "Content-Security-Policy": CSP_HEADER,
+    "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   };
 }
 
-function jsonResponse(data, status, env) {
+function getAllowedOrigin(request, url, env) {
+  const reqOrigin = request.headers.get("Origin");
+  if (!reqOrigin) return null;
+  if (reqOrigin === url.origin) return reqOrigin;
+  const configured = typeof env.ALLOWED_ORIGIN === "string" ? env.ALLOWED_ORIGIN.trim() : "";
+  if (configured && configured !== "*" && reqOrigin === configured) {
+    return configured;
+  }
+  return false; // Cross-origin request from disallowed origin
+}
+
+function corsHeaders(allowedOrigin) {
+  if (!allowedOrigin) return {};
+  return {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-App-Pass",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+}
+
+function jsonResponse(data, status, allowedOrigin = null) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      ...corsHeaders(env),
+      ...corsHeaders(allowedOrigin),
       ...securityHeaders(),
     },
   });
@@ -61,7 +95,16 @@ function checkAppPass(request, env) {
   return timingSafeEqual(provided, String(env.APP_PASS));
 }
 
-async function proxyForm(url, params, env) {
+function sanitizeUpstreamContentType(rawCtype) {
+  const lower = (rawCtype || "").toLowerCase();
+  if (lower.includes("application/octet-stream")) {
+    return "application/octet-stream";
+  }
+  // Never pass through text/html or arbitrary MIME types on our origin
+  return "text/plain; charset=utf-8";
+}
+
+async function proxyForm(url, params, allowedOrigin) {
   const body = new URLSearchParams(params).toString();
   let upstream;
   try {
@@ -78,27 +121,35 @@ async function proxyForm(url, params, env) {
     return jsonResponse(
       { error: `Failed to reach upstream server: ${err?.message || String(err)}` },
       502,
-      env
+      allowedOrigin
     );
   }
 
-  const ctype = upstream.headers.get("Content-Type") || "application/octet-stream";
+  const safeCtype = sanitizeUpstreamContentType(upstream.headers.get("Content-Type"));
   const raw = await upstream.arrayBuffer();
 
   return new Response(raw, {
     status: upstream.status,
     headers: {
-      "Content-Type": ctype,
+      "Content-Type": safeCtype,
       "Cache-Control": "no-store",
-      ...corsHeaders(env),
+      ...corsHeaders(allowedOrigin),
       ...securityHeaders(),
     },
   });
 }
 
 async function handleApi(request, url, env) {
+  const originCheck = getAllowedOrigin(request, url, env);
+  if (originCheck === false) {
+    return jsonResponse({ error: "Cross-origin requests are not allowed" }, 403);
+  }
+
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders(env) });
+    return new Response(null, {
+      status: 204,
+      headers: { ...corsHeaders(originCheck), ...securityHeaders() },
+    });
   }
 
   if (url.pathname === "/api/health" && request.method === "GET") {
@@ -109,23 +160,23 @@ async function handleApi(request, url, env) {
         passRequired: Boolean(env.APP_PASS),
       },
       200,
-      env
+      originCheck
     );
   }
 
   if (request.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed" }, 405, env);
+    return jsonResponse({ error: "Method not allowed" }, 405, originCheck);
   }
 
   if (!checkAppPass(request, env)) {
-    return jsonResponse({ error: "Invalid or missing access passcode" }, 401, env);
+    return jsonResponse({ error: "Invalid or missing access passcode" }, 401, originCheck);
   }
 
   let payload;
   try {
     payload = await request.json();
   } catch {
-    return jsonResponse({ error: "Invalid JSON body" }, 400, env);
+    return jsonResponse({ error: "Invalid JSON body" }, 400, originCheck);
   }
 
   if (url.pathname === "/api/login") {
@@ -133,11 +184,14 @@ async function handleApi(request, url, env) {
     const passwordHash = typeof payload?.passwordHash === "string" ? payload.passwordHash.trim() : "";
     const uid = typeof payload?.uid === "string" ? payload.uid.trim() : "";
 
-    if (!email || !passwordHash || !uid) {
-      return jsonResponse({ error: "email, passwordHash, and uid are required" }, 400, env);
+    if (!email || email.length > 256 || !email.includes("@") || /\s/.test(email)) {
+      return jsonResponse({ error: "Valid email is required" }, 400, originCheck);
     }
-    if (uid.length > 64 || email.length > 256 || passwordHash.length > 128) {
-      return jsonResponse({ error: "Invalid parameter length" }, 400, env);
+    if (!RE_SHA256_B64.test(passwordHash)) {
+      return jsonResponse({ error: "Invalid password hash format" }, 400, originCheck);
+    }
+    if (!RE_UID_HEX.test(uid)) {
+      return jsonResponse({ error: "Invalid uid format" }, 400, originCheck);
     }
 
     return proxyForm(
@@ -149,26 +203,31 @@ async function handleApi(request, url, env) {
         uid,
         lang: "en",
       },
-      env
+      originCheck
     );
   }
 
   if (url.pathname === "/api/syncget") {
-    const idn1 = payload?.idn1 != null ? String(payload.idn1).trim() : "";
+    const idn1Raw = payload?.idn1;
+    const idn1 =
+      typeof idn1Raw === "string" || typeof idn1Raw === "number" ? String(idn1Raw).trim() : "";
     const idn2 = typeof payload?.idn2 === "string" ? payload.idn2.trim() : "";
     const uid = typeof payload?.uid === "string" ? payload.uid.trim() : "";
 
-    if (!idn1 || !idn2 || !uid) {
-      return jsonResponse({ error: "idn1, idn2, and uid are required" }, 400, env);
+    if (!RE_DIGITS.test(idn1)) {
+      return jsonResponse({ error: "Invalid session id" }, 400, originCheck);
     }
-    if (idn1.length > 64 || idn2.length > 256 || uid.length > 64) {
-      return jsonResponse({ error: "Invalid session parameter length" }, 400, env);
+    if (!RE_TOKEN.test(idn2)) {
+      return jsonResponse({ error: "Invalid session token" }, 400, originCheck);
+    }
+    if (!RE_UID_HEX.test(uid)) {
+      return jsonResponse({ error: "Invalid uid format" }, 400, originCheck);
     }
 
-    return proxyForm(SYNCGET_URL, { idn1, idn2, uid }, env);
+    return proxyForm(SYNCGET_URL, { idn1, idn2, uid }, originCheck);
   }
 
-  return jsonResponse({ error: "Not found" }, 404, env);
+  return jsonResponse({ error: "Not found" }, 404, originCheck);
 }
 
 function serveBundledStatic(url) {
@@ -191,6 +250,19 @@ function serveBundledStatic(url) {
   });
 }
 
+async function serveWithSecurityHeaders(request, env) {
+  const resp = await env.ASSETS.fetch(request);
+  const headers = new Headers(resp.headers);
+  for (const [k, v] of Object.entries(securityHeaders())) {
+    headers.set(k, v);
+  }
+  return new Response(resp.body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -198,7 +270,7 @@ export default {
       return handleApi(request, url, env);
     }
     if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      return serveWithSecurityHeaders(request, env);
     }
     return serveBundledStatic(url);
   },
