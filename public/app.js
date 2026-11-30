@@ -615,7 +615,7 @@ function classifyRooms() {
   }
 
   for (const o of D.objects) {
-    if (o.hidden || o.opened || o.broken) continue;
+    if (o.opened || o.broken) continue;
     const rid = roomOfTile[o.y * W + o.x];
     if (rid < 0) continue;
     if (o.category === "chest" || o.category === "loot") {
@@ -632,7 +632,7 @@ function classifyRooms() {
   }
 
   for (const a of D.actors) {
-    if (a.hidden || a.role === "hero") continue;
+    if (a.role === "hero") continue;
     const rid = roomOfTile[a.y * W + a.x];
     if (rid < 0) continue;
     if (a.role === "boss" && a.hp > 0) addReason(rid, `Boss (HP ${a.hp})`);
@@ -743,7 +743,7 @@ function buildLevelLootIndex() {
   }
   const byLabel = new Map();
   for (const o of D.objects) {
-    if (o.hidden || o.opened || o.broken) continue;
+    if (o.opened || o.broken) continue;
     const isLootObj = o.category === "chest" || o.category === "loot" || (o.category === "crate" && o.loot_item > 0);
     if (!isLootObj) continue;
     let entry = byLabel.get(o.label);
@@ -963,7 +963,7 @@ function computeHighlights() {
     }
 
     for (const a of D.actors) {
-      if (a.hidden || a.role === "hero") continue;
+      if (a.role === "hero") continue;
       const rid = roomOfTile[a.y * W + a.x];
       if (a.role === "boss" && a.hp > 0) {
         counts.boss++;
@@ -987,7 +987,7 @@ function computeHighlights() {
     }
 
     for (const o of D.objects) {
-      if (o.hidden || o.opened || o.broken) continue;
+      if (o.opened || o.broken) continue;
       const rid = roomOfTile[o.y * W + o.x];
       const isCrystal = isCrystalLabel(o.label);
       if (isCrystal) {
@@ -1227,10 +1227,10 @@ function applyParsedData(parsed, sourceLabel) {
       if (D.explored[i]) floorExplored++;
     }
   }
-  activeChests = D.objects.filter((o) => (o.category === "chest" || o.category === "loot") && !o.opened && !o.hidden).length;
-  activeTraps = D.objects.filter((o) => o.category === "trap" && !o.broken && !o.opened && !o.hidden).length;
-  livingEnemies = D.actors.filter((a) => a.role === "enemy" && a.hp > 0 && !a.hidden).length;
-  livingBosses = D.actors.filter((a) => a.role === "boss" && a.hp > 0 && !a.hidden).length;
+  activeChests = D.objects.filter((o) => (o.category === "chest" || o.category === "loot") && !o.opened && !o.broken).length;
+  activeTraps = D.objects.filter((o) => o.category === "trap" && !o.broken && !o.opened).length;
+  livingEnemies = D.actors.filter((a) => a.role === "enemy" && a.hp > 0).length;
+  livingBosses = D.actors.filter((a) => a.role === "boss" && a.hp > 0).length;
 
   const lvlLabel = `Level ${D.level_name}`;
   elLvlBadge.textContent = lvlLabel;
@@ -1482,7 +1482,6 @@ function render() {
 
   // 2. Objects
   for (const o of D.objects) {
-    if (o.hidden) continue;
     const i = o.y * W + o.x;
     if (!showFull && !D.explored[i]) continue;
     const px = ox + o.x * s, py = oy + o.y * s;
@@ -1538,7 +1537,7 @@ function render() {
   // 3. Actors
   if (showEnemies) {
     for (const a of D.actors) {
-      if (a.hidden || a.role === "hero") continue;
+      if (a.role === "hero") continue;
       const i = a.y * W + a.x;
       if (!showFull && !D.explored[i]) continue;
       const px = ox + a.x * s, py = oy + a.y * s;
@@ -1647,12 +1646,12 @@ function updateInspector(tx, ty, showMobileToast = false) {
 
   const objs = objAt.get(i) || [];
   for (const o of objs) {
-    const st = [o.opened ? "opened" : "", o.broken ? "broken" : "", o.hidden ? "hidden" : ""].filter(Boolean).join(",");
+    const st = [o.opened ? "opened" : "", o.broken ? "broken" : ""].filter(Boolean).join(",");
     lines.push(`• [${o.category}] ${o.label} (id=${o.type_id}${st ? ", " + st : ""})`);
   }
   const acts = actAt.get(i) || [];
   for (const act of acts) {
-    lines.push(`• [${act.role}] id=${act.type_id} HP=${act.hp}${act.hidden ? " (hidden)" : ""}`);
+    lines.push(`• [${act.role}] id=${act.type_id} HP=${act.hp}`);
   }
   const text = lines.join("\n");
   elInspector.textContent = text;

@@ -490,6 +490,10 @@ export const RW_INFO = {
     "trap",
     ""
   ],
+  "74": [
+    "shrine",
+    ""
+  ],
   "76": [
     "interact",
     ""
@@ -521,6 +525,10 @@ export const RW_INFO = {
   "87": [
     "torch",
     "Torch / Brazier"
+  ],
+  "88": [
+    "shrine",
+    ""
   ],
   "94": [
     "loot",

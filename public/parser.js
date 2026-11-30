@@ -381,7 +381,7 @@ function readQw(r, z2) {
   return {
     x,
     y,
-    hidden: Boolean(b & 1),
+    flipped: Boolean(b & 1),
     seen: Boolean(b & 2),
     opened: Boolean(b & 4),
     broken: Boolean(b & 8),
