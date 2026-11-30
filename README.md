@@ -34,6 +34,17 @@ Browsers cannot directly call `https://ucdevs.com/ujc/syncget4.php` from a stati
 
 ## Deployment
 
+### Automatic Deploy (GitHub Actions)
+
+Every push to `main` touching `public/`, `src/`, `scripts/deploy.py`, or `wrangler.toml` automatically deploys the Worker via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (also triggerable manually via **Actions → Deploy Cloudflare Worker → Run workflow**).
+
+Required repository secret:
+- `CLOUDFLARE_API_TOKEN` — Scoped Cloudflare API token (`Workers Scripts: Edit`)
+
+Optional repository secrets:
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Account ID (auto-detected if omitted)
+- `APP_PASS` — Optional shared passcode to gate `/api/login` and `/api/syncget`
+
 ### Option 1: Zero-Dependency Python Deploy (no Node.js required)
 
 1. Copy `.env.example` to `.env` (never commit `.env`) and add your Cloudflare credentials:
