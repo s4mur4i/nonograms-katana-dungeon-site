@@ -32,6 +32,39 @@ Browser (public/)                     Cloudflare Worker (src/worker.js)         
 
 Browsers cannot directly call `https://ucdevs.com/ujc/syncget4.php` from a static GitHub Pages site because `ucdevs.com` requires `User-Agent: Dalvik/2.1.0` (a browser-forbidden header) and does not emit CORS headers. A free-tier Cloudflare Worker (100,000 requests/day) serves both the static UI and the two read-only proxy endpoints on the same origin.
 
+## Local Generation (Python CLI)
+
+Prefer not to use the hosted site? [`local/dungeon_map.py`](local/dungeon_map.py) does the same read-only sync and decode on your own machine and writes a self-contained HTML map you open in any browser. It talks to `ucdevs.com` directly, so no Worker is involved.
+
+### Requirements
+
+- **Python 3.9+**
+- **No third-party packages.** The script uses only the standard library, so there is nothing to `pip install`.
+- A modern browser to view the generated HTML map.
+- A Nonograms Katana account with cloud sync enabled (not needed for `--file` mode).
+
+### Usage
+
+Run from the repository root:
+
+```bash
+python local/dungeon_map.py --login        # sign in once; caches session token in local/private/
+python local/dungeon_map.py                # read-only sync, write map, open it in the browser
+python local/dungeon_map.py --watch 15     # re-sync and regenerate the map every 15s
+python local/dungeon_map.py --file guild.dat   # render an offline guild.dat (no sign-in)
+```
+
+Other flags:
+
+- `--out PATH` — output HTML path (default `local/private/dungeon_map.html`)
+- `--no-open` — don't open the browser automatically
+- `--dump-json PATH` — also write the parsed dungeon as JSON
+- `--debug` — save the gunzipped guild body to `local/private/last_guild_gunzip.bin`
+
+To skip the login prompt, copy `local/.env.example` to `local/.env` and fill in `NK_EMAIL` / `NK_PASSWORD`. This file is separate from the repo-root `.env` that holds Cloudflare credentials.
+
+All local state (session token, last downloaded `guild.dat`, generated map) is written to `local/private/`, which is gitignored. Like the Worker, the script only calls `login.php` and `syncget4.php` and never `syncput4.php`.
+
 ## Deployment
 
 ### Automatic Deploy (GitHub Actions)
