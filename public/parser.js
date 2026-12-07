@@ -739,7 +739,7 @@ export async function parseGuildDat(rawInput, gunzipFn = gunzipBytes) {
     const s = r.u16();
     if (s & 1) {
       r.i32(); // xp
-      r.skip(18); // nw.h[18] skills
+      r.skip(version <= 27 ? 18 : 19); // nw.h skills (18 in v27, 19 in v28)
       r.u8(); // 0
       for (let eIdx = 0; eIdx < 4; eIdx++) {
         const eb = r.u8();

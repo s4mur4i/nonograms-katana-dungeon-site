@@ -290,7 +290,17 @@ export const ITEM_NAMES = {
   "313": "Crown Of Egypt",
   "314": "Pharaoh Golden Mask",
   "315": "Desert Impactite",
-  "316": "Olives"
+  "316": "Olives",
+  "130": "Avocado",
+  "131": "Steamobile",
+  "132": "Gears",
+  "160": "Hero Shield",
+  "185": "Horn",
+  "301": "Statuette of Anubis",
+  "302": "Statuette of Anubis",
+  "317": "Jetpack",
+  "318": "Dungeon Map Kit",
+  "319": "Dungeon Map"
 };
 
 export const RW_INFO = {
