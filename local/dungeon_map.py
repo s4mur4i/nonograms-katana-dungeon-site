@@ -754,7 +754,7 @@ def parse_guild_dat(raw: bytes, save_gunzip_path: Path | None = None) -> dict[st
         s = r.u16()
         if s & 1:
             r.i32()      # xp
-            r.skip(18)   # nw.h[18] skills
+            r.skip(18 if version <= 27 else 19)   # nw.h skills (18 in v27, 19 in v28)
             r.u8()       # 0
             for _ in range(4):
                 eb = r.u8()
